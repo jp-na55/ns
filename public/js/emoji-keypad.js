@@ -33,7 +33,7 @@
 
         function drawKeys() {
             o.keypadEl.innerHTML = "";
-            shuffle(o.pool).forEach(function (digit) {
+            o.pool.forEach(function (digit) {
                 const b = document.createElement("button");
                 b.type = "button";
                 b.className = "emo-key";

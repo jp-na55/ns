@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const store = require("./store");
 
 // ログイン用の数字キーパッド(0〜9)。コードは数字をちょうど5桁並べたもの。
-const EMOJI_POOL = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+const EMOJI_POOL = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]; // 1〜9, 0 の順(並べ替えなし)
 const CODE_MIN = 5;
 const CODE_MAX = 5;
 const COOKIE = "loginok";
