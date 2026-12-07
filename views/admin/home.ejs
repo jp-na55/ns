@@ -50,7 +50,7 @@
         <h2 class="text-lg font-semibold mb-3">ユーザーを作成</h2>
         <label class="block text-sm text-gray-300 mb-1" for="newName">名前(表示用・20文字まで)</label>
         <input id="newName" class="input mb-4" maxlength="40" placeholder="例: たろう">
-        <p class="text-sm text-gray-300 mb-2">ログインに使う絵文字コード(4〜8個)を、キーパッドで選んで入力</p>
+        <p class="text-sm text-gray-300 mb-2">ログインに使う5桁の数字コードを、キーパッドで入力</p>
         <div id="newSlots" class="emo-slots"></div>
         <div id="newKeypad" class="emo-pad"></div>
         <div class="emo-actions">
@@ -193,7 +193,7 @@
       const name = document.getElementById("newName").value.trim();
       const code = newPad.value();
       if (!name) return setMsg(msg, "名前を入力してください", false);
-      if (Array.from(code).length < CODE_MIN) return setMsg(msg, "絵文字コードを" + CODE_MIN + "個以上選んでください", false);
+      if (Array.from(code).length < CODE_MIN) return setMsg(msg, "数字コードを" + CODE_MIN + "桁入力してください", false);
       const r = await api("POST", "/admin/api/users", { name, code });
       if (r.ok) {
         setMsg(msg, "「" + name + "」を作成しました", true);

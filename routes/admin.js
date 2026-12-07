@@ -38,7 +38,7 @@ router.get("/api/state", (req, res) => {
     });
 });
 
-// ユーザー作成 (名前 + 絵文字コード)
+// ユーザー作成 (名前 + 数字コード)
 router.post("/api/users", (req, res) => {
     const s = store.load();
     const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
@@ -47,7 +47,7 @@ router.post("/api/users", (req, res) => {
     }
     const code = auth.parseCode(req.body.code);
     if (!code) {
-        return res.status(400).json({ error: `コードは絵文字を${auth.CODE_MIN}〜${auth.CODE_MAX}個選んでください` });
+        return res.status(400).json({ error: `コードは数字を${auth.CODE_MIN}桁で入力してください` });
     }
     if (auth.findUserByCode(code)) {
         return res.status(409).json({ error: "同じコードのユーザーがすでにいます。別のコードにしてください" });

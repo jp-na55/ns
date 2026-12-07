@@ -1,4 +1,4 @@
-// 絵文字キーパッド: 絵文字を並べて「コード」を作る。キーの位置は表示のたびに並べ替える(のぞき見対策)。
+// 数字キーパッド: 数字を並べて「コード」を作る。キーの位置は表示のたびに並べ替える(のぞき見対策)。
 // 使い方:
 //   const pad = EmojiKeypad({ pool: [...], max: 8, slotsEl, keypadEl, deleteBtn, clearBtn, onChange(values) {} });
 //   pad.value() で入力中のコード(文字列)、pad.clear() で消去、pad.reshuffle() で並べ替え
@@ -33,15 +33,15 @@
 
         function drawKeys() {
             o.keypadEl.innerHTML = "";
-            shuffle(o.pool).forEach(function (emoji) {
+            shuffle(o.pool).forEach(function (digit) {
                 const b = document.createElement("button");
                 b.type = "button";
                 b.className = "emo-key";
-                b.textContent = emoji;
-                b.setAttribute("aria-label", "絵文字 " + emoji);
+                b.textContent = digit;
+                b.setAttribute("aria-label", "数字 " + digit);
                 b.addEventListener("click", function () {
                     if (values.length < o.max) {
-                        values.push(emoji);
+                        values.push(digit);
                         drawSlots();
                     }
                 });

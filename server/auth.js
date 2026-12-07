@@ -1,12 +1,12 @@
 "use strict";
-// ログイン(絵文字コード)・セッション・管理者アカウントの管理
+// ログイン(5桁の数字コード)・セッション・管理者アカウントの管理
 const crypto = require("crypto");
 const store = require("./store");
 
-// ログイン用の絵文字キーパッド(3×4)。コードはこの中の絵文字を 4〜8 個並べたもの。
-const EMOJI_POOL = ["🐶", "🐱", "🐭", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯", "🐸", "🐵", "🐔"];
-const CODE_MIN = 4;
-const CODE_MAX = 8;
+// ログイン用の数字キーパッド(0〜9)。コードは数字をちょうど5桁並べたもの。
+const EMOJI_POOL = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+const CODE_MIN = 5;
+const CODE_MAX = 5;
 const COOKIE = "loginok";
 const SESSION_TTL = 30 * 24 * 60 * 60 * 1000; // 30日
 const ATTEMPT_WINDOW = 15 * 60 * 1000; // 15分
@@ -23,7 +23,7 @@ function parseCode(input) {
     return chars.join("");
 }
 
-function generateCode(len = 6) {
+function generateCode(len = 5) {
     return Array.from({ length: len }, () => EMOJI_POOL[crypto.randomInt(EMOJI_POOL.length)]).join("");
 }
 
@@ -45,13 +45,13 @@ function findUserByCode(code) {
 }
 
 // 起動時の準備: 管理者アカウントが無ければ作る。
-// 環境変数 ADMIN_PASSCODE(絵文字4〜8個)があればそれを管理者コードにする(起動のたびに反映)。
+// 環境変数 ADMIN_PASSCODE(数字5桁)があればそれを管理者コードにする(起動のたびに反映)。
 // 無ければランダムに作り、起動ログに一度だけ表示する。
 function init() {
     const s = store.load();
     const envRaw = process.env.ADMIN_PASSCODE || "";
     const env = envRaw ? parseCode(envRaw) : null;
-    if (envRaw && !env) console.error("ADMIN_PASSCODE は絵文字4〜8個で指定してください(無視します)");
+    if (envRaw && !env) console.error("ADMIN_PASSCODE は数字5桁で指定してください(無視します)");
 
     let admin = s.users.find((u) => u.role === "admin");
     if (!admin) {
