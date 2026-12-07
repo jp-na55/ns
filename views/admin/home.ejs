@@ -42,6 +42,7 @@
       <button class="tab-btn active" data-tab="users">IP</button>
       <button class="tab-btn" data-tab="links">リンク</button>
       <button class="tab-btn" data-tab="bans">BAN</button>
+      <button class="tab-btn" data-tab="popup">ポップアップ</button>
       <button class="tab-btn" data-tab="notice">ログイン画面のお知らせ</button>
       <button class="tab-btn" data-tab="help">ヘルプ</button>
     </nav>
@@ -94,6 +95,24 @@
       <div class="panel">
         <h2 class="text-lg font-semibold mb-3">BAN中のIPアドレス</h2>
         <ul id="banList" class="divide-y divide-gray-700"></ul>
+      </div>
+    </section>
+
+    <!-- お知らせポップアップ -->
+    <section id="tab-popup" class="hidden space-y-6">
+      <div class="panel">
+        <h2 class="text-lg font-semibold mb-1">お知らせポップアップ</h2>
+        <p class="text-sm text-gray-400 mb-4">ONにすると、トップページ（ホーム）を開いたときに、下の文面がポップアップで表示されます。文面を保存し直すと、もう一度表示されます。</p>
+        <label class="flex items-center gap-3 mb-4 text-sm">
+          <input type="checkbox" id="popupEnabled" class="w-5 h-5">
+          <span>ポップアップをONにする</span>
+        </label>
+        <label class="block text-sm text-gray-300 mb-1" for="popupText">表示する文面（500文字まで）</label>
+        <textarea id="popupText" rows="6" class="input" maxlength="500" placeholder="例: 12/20 の夜間はメンテナンスのため、一時的に停止します。"></textarea>
+        <div class="text-right mt-4">
+          <button id="popupSave" class="btn btn-primary">保存する</button>
+        </div>
+        <p id="popupMsg" class="msg"></p>
       </div>
     </section>
 
@@ -162,7 +181,7 @@
       btn.addEventListener("click", function () {
         document.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
         btn.classList.add("active");
-        ["users", "links", "bans", "notice", "help"].forEach(function (t) {
+        ["users", "links", "bans", "popup", "notice", "help"].forEach(function (t) {
           document.getElementById("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab);
         });
       });
@@ -468,6 +487,26 @@
       setMsg(msg, r.ok ? "ヘルプを保存しました" : (r.data.error || "保存に失敗しました"), r.ok);
     });
 
+    // ---------- お知らせポップアップ ----------
+    function renderPopup() {
+      const a = state.announcement || { enabled: false, text: "" };
+      document.getElementById("popupEnabled").checked = !!a.enabled;
+      document.getElementById("popupText").value = a.text || "";
+    }
+
+    document.getElementById("popupSave").addEventListener("click", async function () {
+      const msg = document.getElementById("popupMsg");
+      const enabled = document.getElementById("popupEnabled").checked;
+      const text = document.getElementById("popupText").value;
+      const r = await api("PUT", "/admin/api/announcement", { enabled, text });
+      if (r.ok) {
+        state.announcement = r.data.announcement;
+        setMsg(msg, enabled ? "保存しました（トップページでポップアップが表示されます）" : "保存しました（ポップアップはOFFです）", true);
+      } else {
+        setMsg(msg, r.data.error || "保存に失敗しました", false);
+      }
+    });
+
     // ---------- 読み込み ----------
     // ユーザー一覧だけ更新する(編集中のお知らせ・ヘルプを消さないため)
     async function loadUsers() {
@@ -488,6 +527,7 @@
       document.getElementById("noticeText").value = state.notice.join("\n");
       helpItems = state.help.map(function (h) { return { title: h.title, body: h.body }; });
       renderHelp();
+      renderPopup();
     }
 
     document.getElementById("logoutBtn").addEventListener("click", async function () {

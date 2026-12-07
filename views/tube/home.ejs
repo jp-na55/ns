@@ -236,7 +236,6 @@
     <section class="hero-section">
         <div class="text-center">
             <h1 class="text-4xl font-bold text-white mb-3">Proxy Server Internet</h1>
-            <p class="text-lg text-gray-400 mb-6">好きな動画を検索してみましょう！</p>
             <form action="/wkt/s" method="get" id="searchForm" class="search-wrap">
                 <input type="text" name="q" id="searchbox" placeholder="キーワード、もしくはYouTubeのURLを入力..." required pattern=".*[^ &#12288;].*" title="空白だけでは検索できません" class="searchbox" aria-label="動画を検索">
                 <button type="submit" class="search-submit" aria-label="検索"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
@@ -259,13 +258,6 @@
             <div class="home-sec">
                 <h2 class="home-h2">見る・探す</h2>
                 <div class="home-grid">
-                    <a href="/other/tv" class="app-card">
-                        <img class="app-img" src="https://wsrv.nl/?url=https://kotonohaworks.com/free-icons/wp-content/uploads/kkrn_icon_tv_1.png" alt="" width="56" height="56" loading="lazy">
-                        <span>
-                            <span class="app-title">TV</span>
-                            <span class="app-desc">世界中のテレビ局のニュース番組を視聴できます。</span>
-                        </span>
-                    </a>
                     <a href="/other/ttv" class="app-card">
                         <img class="app-img" src="https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://twitch.tv&size=32" alt="" width="56" height="56" loading="lazy">
                         <span>
@@ -585,5 +577,6 @@ if (window === window.parent) {
 }
 
 </script>
+<%- include('../partials/announce-popup') %>
 </body>
 </html>

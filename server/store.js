@@ -23,6 +23,7 @@ function load() {
     if (!Array.isArray(state.links)) state.links = []; // ホームに表示するリンク
     if (!Array.isArray(state.bans)) state.bans = [];   // IPアドレスBAN
     if (!state.visitors || typeof state.visitors !== "object" || Array.isArray(state.visitors)) state.visitors = {}; // 訪問したIP
+    if (!state.announcement || typeof state.announcement !== "object") state.announcement = { enabled: false, text: "", updatedAt: 0 }; // お知らせポップアップ
     if (!Array.isArray(state.notice)) state.notice = DEFAULT_NOTICE.slice();
     if (!Array.isArray(state.help)) state.help = DEFAULT_HELP.map((i) => ({ ...i }));
     return state;

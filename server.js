@@ -58,6 +58,11 @@ app.use((req, res, next) => {
 app.set("trust proxy", 1);
 app.use(cookieParser());
 app.use(auth.sessionMiddleware); // req.session(ログイン中の管理者) を用意する
+// 管理者が設定したお知らせポップアップ(各ページの部品が ON のときだけ表示する)
+app.use((req, res, next) => {
+    res.locals.announcement = store.load().announcement;
+    next();
+});
 // 開いたIPを記録する(同じIPは1件にまとめる)
 app.use((req, res, next) => {
     if (req.method === "GET" && isPageNavigation(req)) auth.recordVisit(req.ip);

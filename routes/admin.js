@@ -16,6 +16,8 @@ const LINK_MAX = 100;
 const LINK_TITLE_MAX = 40;
 const LINK_URL_MAX = 2000;
 const REASON_MAX = 40;
+const ANNOUNCE_TEXT_MAX = 500;
+const ANNOUNCE_LINES_MAX = 20;
 
 // 保存に失敗したら 500 を返す
 function trySave(res) {
@@ -63,6 +65,7 @@ router.get("/api/state", (req, res) => {
         users: visitors, // 画面では「アクセスしたIP」の一覧として使う
         links: s.links,
         bans: s.bans,
+        announcement: s.announcement,
         notice: s.notice,
         help: s.help,
         me: req.session.user,
@@ -147,6 +150,19 @@ router.delete("/api/bans/:ip", (req, res) => {
     s.bans = s.bans.filter((b) => b.ip !== ip);
     if (!trySave(res)) return;
     res.json({ ok: true });
+});
+
+// ----- お知らせポップアップ (ON のとき、トップページで文面を表示) -----
+router.put("/api/announcement", (req, res) => {
+    const enabled = req.body.enabled === true;
+    const text = typeof req.body.text === "string" ? req.body.text.replace(/\r\n/g, "\n").trim() : "";
+    if (Array.from(text).length > ANNOUNCE_TEXT_MAX) return res.status(400).json({ error: `文面は${ANNOUNCE_TEXT_MAX}文字までです` });
+    if (text.split("\n").length > ANNOUNCE_LINES_MAX) return res.status(400).json({ error: `文面は${ANNOUNCE_LINES_MAX}行までです` });
+    if (enabled && !text) return res.status(400).json({ error: "ONにするには文面を入力してください" });
+    const s = store.load();
+    s.announcement = { enabled, text, updatedAt: Date.now() };
+    if (!trySave(res)) return;
+    res.json({ ok: true, announcement: s.announcement });
 });
 
 // ----- お知らせ (ログイン画面に表示、1行1項目) -----

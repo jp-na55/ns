@@ -1,0 +1,40 @@
+<% if (locals.announcement && locals.announcement.enabled && locals.announcement.text) { %>
+<style>
+/* ui-tools-popup1（告知用ポップアップ）: 中央に出る・背面を暗転させる */
+#ui-tools-popup1-overlay-parts { display: none; position: fixed; z-index: 1000; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); }
+#ui-tools-popup1-parts * { margin: 0; padding: 0; }
+#ui-tools-popup1-parts { display: none; position: fixed; z-index: 1001; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 500px; max-width: calc(100% - 32px); max-height: 50vh; overflow: auto; box-sizing: border-box; padding: 1rem 2rem; font-size: 0.9rem; line-height: 1.7; background: rgba(0,0,0,0.85); color: #fff; border: 3px solid #333; border-radius: 10px; }
+#ui-tools-popup1-parts h2 { font-size: 1.1rem; font-weight: bold; padding: 0 50px 0.5rem 0; }
+#ui-tools-popup1-parts p { padding-top: 0.25rem; word-break: break-word; }
+#ui-tools-popup1-parts .close-btn-parts { display: block; width: 50px; line-height: 50px; text-align: center; position: absolute; right: 0; top: 0; background: #ff0000; color: #fff; cursor: pointer; font-size: 20px; }
+</style>
+
+<div id="ui-tools-popup1-overlay-parts"></div>
+<section id="ui-tools-popup1-parts" role="dialog" aria-modal="true" aria-labelledby="ui-tools-popup1-title">
+  <h2 id="ui-tools-popup1-title">お知らせ</h2>
+  <p><% announcement.text.split('\n').forEach(function (line, i) { %><% if (i) { %><br><% } %><%= line %><% }); %></p>
+  <span class="close-btn-parts" role="button" tabindex="0" aria-label="閉じる">×</span>
+</section>
+
+<script>
+(function () {
+  // 文面を変えたとき(updatedAt が変わったとき)にだけ、もう一度表示する。同じブラウザのセッション内では1回だけ。
+  var key = 'announce-popup-<%= announcement.updatedAt %>';
+  var overlay = document.getElementById('ui-tools-popup1-overlay-parts');
+  var box = document.getElementById('ui-tools-popup1-parts');
+  var closeBtn = box.querySelector('.close-btn-parts');
+  function close() { box.style.display = 'none'; overlay.style.display = 'none'; }
+  closeBtn.addEventListener('click', close);
+  closeBtn.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') close(); });
+  var shown = false;
+  try { shown = sessionStorage.getItem(key) === 'true'; } catch (e) {}
+  if (!shown) {
+    setTimeout(function () {
+      overlay.style.display = 'block';
+      box.style.display = 'block';
+      try { sessionStorage.setItem(key, 'true'); } catch (e) {}
+    }, 3000); // 3秒後に表示
+  }
+})();
+</script>
+<% } %>
