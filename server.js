@@ -10,6 +10,13 @@ const store = require("./server/store.js");
 
 const app = express();
 
+app.set("trust proxy", 1);
+// IPアドレスBAN: BANされたIPは、ログイン画面を含むすべての画面・ファイルが使えない
+app.use((req, res, next) => {
+    if (!auth.isIpBanned(req.ip)) return next();
+    res.set("Cache-Control", "no-store");
+    return res.status(403).send("このIPアドレスからは利用できません。");
+});
 app.use(compression());
 app.use(express.static(path.join(__dirname, "public")));
 app.set("view engine", "ejs");
@@ -80,9 +87,17 @@ app.use((req, res, next) => {
     res.redirect(302, "/login");
 });
 
+// ホームに表示するリンク: 管理者は全部、ユーザーは非表示に指定されたものを除く、ゲストは全部
+function visibleLinksFor(session) {
+    const s = store.load();
+    const me = session && session.user ? s.users.find((u) => u.id === session.user.id) : null;
+    const hidden = me && me.role === "user" ? (me.hiddenLinks || []) : [];
+    return s.links.filter((l) => !hidden.includes(l.id));
+}
+
 app.get('/', (req, res) => {
   if (req.query.r === 'y') {
-    res.render("home/index");
+    res.render("home/index", { links: visibleLinksFor(req.session) });
   } else {
     res.redirect('/wkt');
   }
@@ -117,11 +132,14 @@ app.post('/login/api/login', (req, res) => {
     }
     const code = auth.parseCode(req.body && req.body.code);
     const user = code ? auth.findUserByCode(code) : null;
+    if (user && user.banned) return res.status(403).json({ error: "banned" });
     if (!user) {
         auth.recordFailure(ip);
         return res.status(401).json({ error: "invalid" });
     }
     auth.clearAttempts(ip);
+    user.lastIp = ip; // 管理画面から「このIPをBAN」するために記録
+    try { store.save(); } catch (e) {}
     const token = auth.createSession({ id: user.id, name: user.name, role: user.role });
     auth.setSessionCookie(req, res, token);
     res.json({ ok: true, role: user.role });

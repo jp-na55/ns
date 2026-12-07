@@ -20,6 +20,8 @@ function load() {
         state = {};
     }
     if (!Array.isArray(state.users)) state.users = [];
+    if (!Array.isArray(state.links)) state.links = []; // ホームに表示するリンク
+    if (!Array.isArray(state.bans)) state.bans = [];   // IPアドレスBAN
     if (!Array.isArray(state.notice)) state.notice = DEFAULT_NOTICE.slice();
     if (!Array.isArray(state.help)) state.help = DEFAULT_HELP.map((i) => ({ ...i }));
     return state;

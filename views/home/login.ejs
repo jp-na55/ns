@@ -86,6 +86,7 @@
         clear: "すべて消す",
         invalid: "コードが違います。キーの並びは毎回変わります。再確認してください。",
         limited: "試行回数が多すぎます。しばらく待ってから再度お試しください。",
+        banned: "このアカウントは利用停止中です。管理者にお問い合わせください。",
         network: "通信に失敗しました。時間をおいて再度お試しください。",
         steps: ["訪問者IDを確認中...", "ネットワーク環境をスキャン中...", "一時セッションを生成中...", "セキュリティポリシーに同意を確認..."],
         processing: "ログイン処理中..."
@@ -99,6 +100,7 @@
         clear: "Clear all",
         invalid: "Invalid code. Please try again.",
         limited: "Too many attempts. Please wait and try again later.",
+        banned: "This account is suspended. Please contact the administrator.",
         network: "Connection failed. Please try again later.",
         steps: ["Checking visitor ID...", "Scanning network...", "Creating temporary session...", "Confirming policy..."],
         processing: "Signing in..."
@@ -153,7 +155,8 @@
           setTimeout(goHome, 1500);
           return;
         }
-        if (res.status === 429) showError(lang[currentLang].limited);
+        if (res.status === 403) showError(lang[currentLang].banned);
+        else if (res.status === 429) showError(lang[currentLang].limited);
         else if (res.status === 401) showError(lang[currentLang].invalid);
         else showError(lang[currentLang].network);
         pad.reshuffle();

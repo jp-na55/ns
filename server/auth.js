@@ -85,7 +85,21 @@ function getSession(token) {
         sessions.delete(token);
         return null;
     }
+    // 管理者がBANしたユーザーは、ログイン中でもすぐ締め出す
+    if (s.user.role === "user") {
+        const u = store.load().users.find((x) => x.id === s.user.id);
+        if (u && u.banned) {
+            sessions.delete(token);
+            return null;
+        }
+    }
     return s;
+}
+
+// IPアドレスがBANされているか
+function isIpBanned(ip) {
+    if (!ip) return false;
+    return store.load().bans.some((b) => b.ip === ip);
 }
 
 function revokeToken(token) {
@@ -169,6 +183,7 @@ function verifyLinkTicket(token) {
 
 module.exports = {
     verifyLinkTicket,
+    isIpBanned,
     EMOJI_POOL,
     CODE_MIN,
     CODE_MAX,

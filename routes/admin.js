@@ -1,6 +1,7 @@
 "use strict";
 const express = require("express");
 const crypto = require("crypto");
+const net = require("net");
 const router = express.Router();
 const store = require("../server/store");
 const auth = require("../server/auth");
@@ -11,6 +12,20 @@ const NOTICE_LINES_MAX = 30;
 const HELP_ITEMS_MAX = 100;
 const HELP_TITLE_MAX = 100;
 const HELP_BODY_MAX = 50000;
+const LINK_MAX = 100;
+const LINK_TITLE_MAX = 40;
+const LINK_URL_MAX = 2000;
+
+// 保存に失敗したら 500 を返す
+function trySave(res) {
+    try {
+        store.save();
+        return true;
+    } catch (e) {
+        res.status(500).json({ error: "保存に失敗しました" });
+        return false;
+    }
+}
 
 // 管理者以外は入れない
 router.use((req, res, next) => {
@@ -31,7 +46,17 @@ router.get("/", (req, res) => {
 router.get("/api/state", (req, res) => {
     const s = store.load();
     res.json({
-        users: s.users.map((u) => ({ id: u.id, name: u.name, role: u.role, createdAt: u.createdAt })),
+        users: s.users.map((u) => ({
+            id: u.id,
+            name: u.name,
+            role: u.role,
+            createdAt: u.createdAt,
+            banned: !!u.banned,
+            hiddenLinks: u.hiddenLinks || [],
+            lastIp: u.lastIp || "",
+        })),
+        links: s.links,
+        bans: s.bans,
         notice: s.notice,
         help: s.help,
         me: req.session.user,
@@ -121,6 +146,85 @@ router.put("/api/help", (req, res) => {
     } catch (e) {
         return res.status(500).json({ error: "保存に失敗しました" });
     }
+    res.json({ ok: true });
+});
+
+// ----- ホームのリンク -----
+router.post("/api/links", (req, res) => {
+    const s = store.load();
+    const title = typeof req.body.title === "string" ? req.body.title.trim() : "";
+    if (!title || Array.from(title).length > LINK_TITLE_MAX) {
+        return res.status(400).json({ error: `リンク名は1〜${LINK_TITLE_MAX}文字で入力してください` });
+    }
+    const raw = typeof req.body.url === "string" ? req.body.url.trim() : "";
+    if (raw.length > LINK_URL_MAX) return res.status(400).json({ error: "URLが長すぎます" });
+    let url;
+    try {
+        url = new URL(raw);
+    } catch (e) {
+        return res.status(400).json({ error: "URLの形式が正しくありません（https:// から入力してください）" });
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+        return res.status(400).json({ error: "URLは http:// か https:// で始めてください" });
+    }
+    if (s.links.length >= LINK_MAX) return res.status(400).json({ error: `リンクは${LINK_MAX}個までです` });
+    s.links.push({ id: crypto.randomUUID(), title, url: url.href, createdAt: Date.now() });
+    if (!trySave(res)) return;
+    res.status(201).json({ ok: true });
+});
+
+router.delete("/api/links/:id", (req, res) => {
+    const s = store.load();
+    const idx = s.links.findIndex((l) => l.id === req.params.id);
+    if (idx < 0) return res.status(404).json({ error: "見つかりません" });
+    s.links.splice(idx, 1);
+    s.users.forEach((u) => {
+        if (u.hiddenLinks) u.hiddenLinks = u.hiddenLinks.filter((id) => id !== req.params.id);
+    });
+    if (!trySave(res)) return;
+    res.json({ ok: true });
+});
+
+// ----- ユーザーごとのリンク表示 (hidden = 見せないリンクのID一覧) -----
+router.put("/api/users/:id/hidden-links", (req, res) => {
+    const s = store.load();
+    const u = s.users.find((x) => x.id === req.params.id && x.role === "user");
+    if (!u) return res.status(404).json({ error: "見つかりません" });
+    if (!Array.isArray(req.body.hidden)) return res.status(400).json({ error: "形式が正しくありません" });
+    const valid = new Set(s.links.map((l) => l.id));
+    u.hiddenLinks = [...new Set(req.body.hidden.filter((id) => typeof id === "string" && valid.has(id)))];
+    if (!trySave(res)) return;
+    res.json({ ok: true });
+});
+
+// ----- ユーザーBAN (ログイン停止・すぐにログアウト) -----
+router.put("/api/users/:id/ban", (req, res) => {
+    const s = store.load();
+    const u = s.users.find((x) => x.id === req.params.id);
+    if (!u) return res.status(404).json({ error: "見つかりません" });
+    if (u.role === "admin") return res.status(400).json({ error: "管理者はBANできません" });
+    u.banned = req.body.banned === true;
+    if (u.banned) auth.revokeUser(u.id);
+    if (!trySave(res)) return;
+    res.json({ ok: true });
+});
+
+// ----- IPアドレスBAN -----
+router.post("/api/bans", (req, res) => {
+    const s = store.load();
+    const ip = typeof req.body.ip === "string" ? req.body.ip.trim() : "";
+    if (!net.isIP(ip)) return res.status(400).json({ error: "IPアドレスの形式が正しくありません" });
+    if (ip === req.ip) return res.status(400).json({ error: "自分が今使っているIPはBANできません" });
+    const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 40) : "";
+    if (!s.bans.some((b) => b.ip === ip)) s.bans.push({ ip, reason, createdAt: Date.now() });
+    if (!trySave(res)) return;
+    res.status(201).json({ ok: true });
+});
+
+router.delete("/api/bans/:ip", (req, res) => {
+    const s = store.load();
+    s.bans = s.bans.filter((b) => b.ip !== req.params.ip);
+    if (!trySave(res)) return;
     res.json({ ok: true });
 });
 
