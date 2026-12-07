@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>管理者画面</title>
+  <script src="/js/tailwindcss.js"></script>
+  <link rel="stylesheet" href="/css/emoji-keypad.css">
+  <script>
+    tailwind.config = { darkMode: 'class' }
+  </script>
+  <style>
+    .panel { background: #1f2937; border: 1px solid #374151; border-radius: 0.75rem; padding: 1.25rem; }
+    .input { width: 100%; background: #111827; border: 1px solid #4b5563; border-radius: 0.5rem; padding: 0.5rem 0.75rem; color: #f9fafb; }
+    .input:focus { outline: 2px solid #3b82f6; outline-offset: 1px; }
+    .btn { padding: 0.5rem 1rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; transition: background-color 0.15s; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-danger { background: #7f1d1d; color: #fee2e2; }
+    .btn-danger:hover { background: #991b1b; }
+    .btn-ghost { background: #374151; color: #e5e7eb; }
+    .btn-ghost:hover { background: #4b5563; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .tab-btn { padding: 0.6rem 1rem; border-bottom: 3px solid transparent; color: #9ca3af; cursor: pointer; }
+    .tab-btn.active { color: #fff; border-bottom-color: #3b82f6; }
+    .msg { margin-top: 0.75rem; font-size: 0.9rem; }
+    .msg.ok { color: #86efac; }
+    .msg.err { color: #fca5a5; }
+  </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen font-sans">
+  <header class="flex items-center justify-between px-4 py-3 bg-gray-800 border-b border-gray-700">
+    <div class="flex items-center gap-4">
+      <h1 class="text-lg font-bold">管理者画面</h1>
+      <a href="/wkt" class="text-sm text-blue-400 underline">ホームへ戻る</a>
+    </div>
+    <button id="logoutBtn" class="btn btn-ghost text-sm">ログアウト</button>
+  </header>
+
+  <main class="max-w-4xl mx-auto p-4">
+    <nav class="flex gap-2 border-b border-gray-700 mb-6">
+      <button class="tab-btn active" data-tab="users">ユーザー</button>
+      <button class="tab-btn" data-tab="notice">ログイン画面のお知らせ</button>
+      <button class="tab-btn" data-tab="help">ヘルプ</button>
+    </nav>
+
+    <!-- ユーザー -->
+    <section id="tab-users" class="space-y-6">
+      <div class="panel">
+        <h2 class="text-lg font-semibold mb-3">ユーザーを作成</h2>
+        <label class="block text-sm text-gray-300 mb-1" for="newName">名前(表示用・20文字まで)</label>
+        <input id="newName" class="input mb-4" maxlength="40" placeholder="例: たろう">
+        <p class="text-sm text-gray-300 mb-2">ログインに使う絵文字コード(4〜8個)を、キーパッドで選んで入力</p>
+        <div id="newSlots" class="emo-slots"></div>
+        <div id="newKeypad" class="emo-pad"></div>
+        <div class="emo-actions">
+          <button type="button" id="newDel" class="btn btn-ghost text-sm">⌫ 一文字消す</button>
+          <button type="button" id="newClear" class="btn btn-ghost text-sm">すべて消す</button>
+        </div>
+        <div class="mt-4 text-right">
+          <button id="createBtn" class="btn btn-primary">作成する</button>
+        </div>
+        <p id="createMsg" class="msg"></p>
+      </div>
+
+      <div class="panel">
+        <h2 class="text-lg font-semibold mb-3">ユーザー一覧</h2>
+        <ul id="userList" class="divide-y divide-gray-700"></ul>
+      </div>
+    </section>
+
+    <!-- お知らせ -->
+    <section id="tab-notice" class="hidden">
+      <div class="panel">
+        <h2 class="text-lg font-semibold mb-1">ログイン画面のお知らせ</h2>
+        <p class="text-sm text-gray-400 mb-3">1行が1つのお知らせになります(行頭の「・」は自動で付きます)。空行は無視されます。</p>
+        <textarea id="noticeText" rows="10" class="input"></textarea>
+        <div class="mt-4 text-right">
+          <button id="noticeSave" class="btn btn-primary">保存する</button>
+        </div>
+        <p id="noticeMsg" class="msg"></p>
+      </div>
+    </section>
+
+    <!-- ヘルプ -->
+    <section id="tab-help" class="hidden">
+      <div class="panel mb-4">
+        <h2 class="text-lg font-semibold mb-1">ヘルプの編集</h2>
+        <p class="text-sm text-gray-400">項目ごとに「見出し」と「本文」を編集します。本文はHTMLが使えます(例: &lt;p&gt;文章&lt;/p&gt;、&lt;a href="/wkt"&gt;リンク&lt;/a&gt;、&lt;strong&gt;太字&lt;/strong&gt;)。保存するとヘルプページに即反映されます。</p>
+      </div>
+      <div id="helpList" class="space-y-4"></div>
+      <div class="flex justify-between items-center mt-4">
+        <button id="helpAdd" class="btn btn-ghost">＋ 項目を追加</button>
+        <button id="helpSave" class="btn btn-primary">ヘルプを保存する</button>
+      </div>
+      <p id="helpMsg" class="msg"></p>
+    </section>
+  </main>
+
+  <script src="/js/emoji-keypad.js"></script>
+  <script>
+    // ---------- 共通 ----------
+    const EMOJI_POOL = <%- JSON.stringify(emojiPool) %>;
+    const CODE_MIN = <%- codeMin %>;
+    const CODE_MAX = <%- codeMax %>;
+
+    async function api(method, url, body) {
+      const opt = { method, headers: {} };
+      if (body !== undefined) {
+        opt.headers["Content-Type"] = "application/json";
+        opt.body = JSON.stringify(body);
+      }
+      const res = await fetch(url, opt);
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      return { ok: res.ok, status: res.status, data };
+    }
+
+    function setMsg(el, text, ok) {
+      el.textContent = text;
+      el.className = "msg " + (ok ? "ok" : "err");
+    }
+
+    function fmtDate(ts) {
+      if (!ts) return "";
+      const d = new Date(ts);
+      return d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate();
+    }
+
+    let state = { users: [], notice: [], help: [] };
+
+    // ---------- タブ ----------
+    document.querySelectorAll(".tab-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        ["users", "notice", "help"].forEach(function (t) {
+          document.getElementById("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab);
+        });
+      });
+    });
+
+    // ---------- ユーザー ----------
+    const newPad = EmojiKeypad({
+      pool: EMOJI_POOL,
+      max: CODE_MAX,
+      slotsEl: document.getElementById("newSlots"),
+      keypadEl: document.getElementById("newKeypad"),
+      deleteBtn: document.getElementById("newDel"),
+      clearBtn: document.getElementById("newClear"),
+    });
+
+    function renderUsers() {
+      const ul = document.getElementById("userList");
+      ul.innerHTML = "";
+      state.users.forEach(function (u) {
+        const li = document.createElement("li");
+        li.className = "flex items-center justify-between py-3";
+        const info = document.createElement("div");
+        const name = document.createElement("div");
+        name.className = "font-semibold";
+        name.textContent = u.name + (u.role === "admin" ? "（管理者）" : "");
+        const meta = document.createElement("div");
+        meta.className = "text-xs text-gray-400";
+        meta.textContent = "作成日: " + fmtDate(u.createdAt);
+        info.appendChild(name);
+        info.appendChild(meta);
+        li.appendChild(info);
+        if (u.role !== "admin") {
+          const del = document.createElement("button");
+          del.className = "btn btn-danger text-sm";
+          del.textContent = "削除";
+          del.addEventListener("click", async function () {
+            if (!confirm("「" + u.name + "」を削除します。よろしいですか？")) return;
+            const r = await api("DELETE", "/admin/api/users/" + encodeURIComponent(u.id));
+            if (r.ok) await loadUsers();
+            else alert(r.data.error || "削除に失敗しました");
+          });
+          li.appendChild(del);
+        }
+        ul.appendChild(li);
+      });
+      if (!state.users.length) {
+        const empty = document.createElement("li");
+        empty.className = "py-3 text-gray-400 text-sm";
+        empty.textContent = "ユーザーはまだいません。";
+        ul.appendChild(empty);
+      }
+    }
+
+    document.getElementById("createBtn").addEventListener("click", async function () {
+      const msg = document.getElementById("createMsg");
+      const name = document.getElementById("newName").value.trim();
+      const code = newPad.value();
+      if (!name) return setMsg(msg, "名前を入力してください", false);
+      if (Array.from(code).length < CODE_MIN) return setMsg(msg, "絵文字コードを" + CODE_MIN + "個以上選んでください", false);
+      const r = await api("POST", "/admin/api/users", { name, code });
+      if (r.ok) {
+        setMsg(msg, "「" + name + "」を作成しました", true);
+        document.getElementById("newName").value = "";
+        newPad.reshuffle();
+        await loadUsers();
+      } else {
+        setMsg(msg, r.data.error || "作成に失敗しました", false);
+      }
+    });
+
+    // ---------- お知らせ ----------
+    document.getElementById("noticeSave").addEventListener("click", async function () {
+      const msg = document.getElementById("noticeMsg");
+      const lines = document.getElementById("noticeText").value.split("\n");
+      const r = await api("PUT", "/admin/api/notice", { lines });
+      setMsg(msg, r.ok ? "保存しました（ログイン画面に反映されます）" : (r.data.error || "保存に失敗しました"), r.ok);
+    });
+
+    // ---------- ヘルプ ----------
+    let helpItems = [];
+
+    function renderHelp() {
+      const list = document.getElementById("helpList");
+      list.innerHTML = "";
+      helpItems.forEach(function (item, i) {
+        const card = document.createElement("div");
+        card.className = "panel";
+
+        const head = document.createElement("div");
+        head.className = "flex items-center justify-between mb-2";
+        const no = document.createElement("span");
+        no.className = "text-sm text-gray-400";
+        no.textContent = "項目 " + (i + 1);
+        const tools = document.createElement("div");
+        tools.className = "flex gap-2";
+        const up = mkBtn("↑", "btn-ghost", i === 0, function () { swap(i, i - 1); });
+        const down = mkBtn("↓", "btn-ghost", i === helpItems.length - 1, function () { swap(i, i + 1); });
+        const del = mkBtn("削除", "btn-danger", false, function () {
+          if (confirm("この項目を削除しますか？（保存するまで確定しません）")) {
+            helpItems.splice(i, 1);
+            renderHelp();
+          }
+        });
+        tools.append(up, down, del);
+        head.append(no, tools);
+
+        const title = document.createElement("input");
+        title.className = "input mb-2";
+        title.placeholder = "見出し";
+        title.value = item.title;
+        title.addEventListener("input", function () { helpItems[i].title = title.value; });
+
+        const body = document.createElement("textarea");
+        body.className = "input";
+        body.rows = 6;
+        body.placeholder = "本文(HTML可)";
+        body.value = item.body;
+        body.addEventListener("input", function () { helpItems[i].body = body.value; });
+
+        card.append(head, title, body);
+        list.appendChild(card);
+      });
+    }
+
+    function mkBtn(label, cls, disabled, onClick) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn " + cls + " text-sm";
+      b.textContent = label;
+      b.disabled = disabled;
+      b.addEventListener("click", onClick);
+      return b;
+    }
+
+    function swap(a, b) {
+      const t = helpItems[a];
+      helpItems[a] = helpItems[b];
+      helpItems[b] = t;
+      renderHelp();
+    }
+
+    document.getElementById("helpAdd").addEventListener("click", function () {
+      helpItems.push({ title: "新しい項目", body: "<p>ここに本文を書きます。</p>" });
+      renderHelp();
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+    });
+
+    document.getElementById("helpSave").addEventListener("click", async function () {
+      const msg = document.getElementById("helpMsg");
+      const r = await api("PUT", "/admin/api/help", { items: helpItems });
+      setMsg(msg, r.ok ? "ヘルプを保存しました" : (r.data.error || "保存に失敗しました"), r.ok);
+    });
+
+    // ---------- 読み込み ----------
+    // ユーザー一覧だけ更新する(編集中のお知らせ・ヘルプを消さないため)
+    async function loadUsers() {
+      const r = await api("GET", "/admin/api/state");
+      if (!r.ok) return alert("読み込みに失敗しました。ログインし直してください。");
+      state.users = r.data.users;
+      renderUsers();
+    }
+
+    // 初回だけ全部読み込む
+    async function load() {
+      const r = await api("GET", "/admin/api/state");
+      if (!r.ok) {
+        alert("読み込みに失敗しました。ログインし直してください。");
+        return;
+      }
+      state = r.data;
+      renderUsers();
+      document.getElementById("noticeText").value = state.notice.join("\n");
+      helpItems = state.help.map(function (h) { return { title: h.title, body: h.body }; });
+      renderHelp();
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", async function () {
+      await api("POST", "/logout");
+      window.location.href = "/login";
+    });
+
+    load();
+  </script>
+</body>
+</html>

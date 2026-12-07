@@ -155,15 +155,16 @@
         .home-grid {
             display: grid;
             grid-template-columns: 1fr;
-            gap: 0.75rem;
+            gap: 0.6rem;
         }
         .app-card {
             display: flex;
             align-items: center;
             gap: 1rem;
-            padding: 1rem;
+            width: 100%;
+            padding: 0.9rem 1.25rem;
             border: 2px solid #4a5568;
-            border-radius: 20px;
+            border-radius: 10px;
             background-color: #1a202c;
             color: inherit;
             text-align: left;
@@ -177,18 +178,13 @@
         }
         .app-img {
             flex: none;
-            width: 3.5rem;
-            height: 3.5rem;
+            width: 2.75rem;
+            height: 2.75rem;
             object-fit: contain;
-            border-radius: 10px;
+            border-radius: 8px;
         }
         .app-title { display: block; margin-bottom: 0.25rem; color: #fff; font-size: 1.1rem; font-weight: 600; }
         .app-desc { display: block; color: #cbd5e0; font-size: 0.875rem; line-height: 1.5; }
-        @media (min-width: 640px) {
-            .home-grid { grid-template-columns: repeat(3, 1fr); gap: 1rem; }
-            .app-card { display: block; padding: 1.5rem 1rem; text-align: center; }
-            .app-img { display: block; width: 5rem; height: 5rem; margin: 0 auto 0.75rem; }
-        }
 
         .hdr-btn:focus-visible, .search-submit:focus-visible, .quick-pill:focus-visible,
         .app-card:focus-visible, .home-note button:focus-visible, .logo:focus-visible {
@@ -227,9 +223,7 @@
 
     <header class="wkt-hdr">
         <div class="wkt-hdr-left">
-            <a href="/wkt" class="logo">
-                <img src="https://count.getloli.com/@wkt-plus?name=wkt-plus&theme=original-new&padding=7&offset=0&align=top&scale=0.4&pixelated=1&darkmode=auto" alt="アクセスカウンター">
-            </a>
+
         </div>
         <div class="wkt-hdr-right">
                 <button type="button" id="secretModeBtn" class="hdr-btn" title="シークレットモード"></button>
@@ -265,13 +259,6 @@
             <div class="home-sec">
                 <h2 class="home-h2">見る・探す</h2>
                 <div class="home-grid">
-                    <a href="/other" class="app-card">
-                        <img class="app-img" src="https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://www.youtube.com/&size=256" alt="" width="56" height="56" loading="lazy">
-                        <span>
-                            <span class="app-title">YouTubeサイト集</span>
-                            <span class="app-desc">他の方が作ったYouTubeサイトを搭載。</span>
-                        </span>
-                    </a>
                     <a href="/other/tv" class="app-card">
                         <img class="app-img" src="https://wsrv.nl/?url=https://kotonohaworks.com/free-icons/wp-content/uploads/kkrn_icon_tv_1.png" alt="" width="56" height="56" loading="lazy">
                         <span>
@@ -361,6 +348,9 @@
 </div>
 
 <footer>
+    <% if (locals.user && locals.user.role === 'admin') { %>
+        <p><a href="/admin" style="color:#60a5fa;text-decoration:underline;">管理者画面</a></p>
+    <% } %>
     <p>
         ♪( ´▽｀)<br>現在のバージョン: <%= version %>
         <% if (isOutdated) { %>

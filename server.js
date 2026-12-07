@@ -5,6 +5,8 @@ const compression = require("compression");
 const bodyParser = require("body-parser");
 const serverYt = require("./server/youtube.js");
 const cookieParser = require("cookie-parser");
+const auth = require("./server/auth.js");
+const store = require("./server/store.js");
 
 const app = express();
 
@@ -13,12 +15,16 @@ app.use(express.static(path.join(__dirname, "public")));
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 app.use(bodyParser.urlencoded({ extended: true }));
+app.use(bodyParser.json({ limit: "1mb" }));
 
 // ② ログインなしで開けるページ。
 //    public 配下のファイル(css/js/robots.txt など)は上の express.static が先に返すので、ここに来るのは /login だけ。
 const PUBLIC_PATHS = new Set(["/login", "/login/", "/favicon.ico"]);
+// ログイン前に使う API (絵文字コードの送信・ゲストログイン)
+const PUBLIC_API_PATHS = new Set(["/login/api/login", "/login/api/guest", "/sso/linkhub"]);
 
 function isPublicPath(p) {
+    if (PUBLIC_API_PATHS.has(p)) return true;
     // 末尾スラッシュや大文字小文字の揺れ(/Login)でもログイン画面を開けるようにする
     return PUBLIC_PATHS.has(p) || PUBLIC_PATHS.has(p.toLowerCase()) || p.toLowerCase().replace(/\/+$/, "") === "/login";
 }
@@ -44,6 +50,7 @@ app.use((req, res, next) => {
 });
 app.set("trust proxy", 1);
 app.use(cookieParser());
+app.use(auth.sessionMiddleware); // req.session(ログイン中のユーザー) を用意する
 
 // 「アドレスバーで開いた」「リンクをクリックした」など、画面を表示するためのリクエストかどうか
 function isPageNavigation(req) {
@@ -61,7 +68,7 @@ function isPageNavigation(req) {
 //    それ以外はすべてログインが必要で、未ログインなら /login へ飛ばす。
 app.use((req, res, next) => {
     if (isPublicPath(req.path)) return next();
-    if (req.cookies.loginok === "ok") return next();
+    if (req.session) return next();
 
     // リダイレクトや 401 をブラウザ/CDN にキャッシュさせない
     res.set("Cache-Control", "no-store");
@@ -93,8 +100,64 @@ app.use("/wakams", require("./routes/music"));
 app.use("/blog", require("./routes/blog"));
 
 app.get('/login', (req, res) => {
-    res.render('home/login');
+    res.render('home/login', {
+        notice: store.load().notice,
+        emojiPool: auth.EMOJI_POOL,
+        codeMin: auth.CODE_MIN,
+        codeMax: auth.CODE_MAX,
+    });
 });
+
+// 絵文字コードでログイン (ユーザー or 管理者)
+app.post('/login/api/login', (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const ip = req.ip;
+    if (auth.tooManyAttempts(ip)) {
+        return res.status(429).json({ error: "試行回数が多すぎます。しばらく待ってから再度お試しください。" });
+    }
+    const code = auth.parseCode(req.body && req.body.code);
+    const user = code ? auth.findUserByCode(code) : null;
+    if (!user) {
+        auth.recordFailure(ip);
+        return res.status(401).json({ error: "invalid" });
+    }
+    auth.clearAttempts(ip);
+    const token = auth.createSession({ id: user.id, name: user.name, role: user.role });
+    auth.setSessionCookie(req, res, token);
+    res.json({ ok: true, role: user.role });
+});
+
+// ゲストとしてログイン (従来どおりパスワードなし)
+app.post('/login/api/guest', (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const token = auth.createSession({ id: "guest-" + Math.random().toString(36).slice(2), name: "ゲスト", role: "guest" });
+    auth.setSessionCookie(req, res, token);
+    res.json({ ok: true, role: "guest" });
+});
+
+// リンク集から来た人を、チケットでそのままログインさせる
+app.get('/sso/linkhub', (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const who = auth.verifyLinkTicket(req.query.t);
+    if (!who) {
+        return res.status(403).render("error.ejs", {
+            title: "403 Forbidden",
+            content: "リンク集からのログインの期限が切れたか、無効です。リンク集から開き直してください。",
+        });
+    }
+    const token = auth.createSession({ id: who.id, name: who.name, role: "user" });
+    auth.setSessionCookie(req, res, token);
+    res.redirect(302, "/wkt");
+});
+
+app.post('/logout', (req, res) => {
+    res.set("Cache-Control", "no-store");
+    auth.revokeToken(req.cookies && req.cookies[auth.COOKIE]);
+    auth.clearSessionCookie(req, res);
+    res.json({ ok: true });
+});
+
+app.use("/admin", require("./routes/admin"));
 
 app.get('/watch', (req, res) => {
   const videoId = req.query.v;
@@ -145,6 +208,7 @@ function warmUpYouTube() {
 }
 
 process.on("unhandledRejection", console.error);
+auth.init();
 warmUpYouTube();
 
 module.exports = app;

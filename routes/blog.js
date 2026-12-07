@@ -48,6 +48,11 @@ router.get("/b/stats", async (req, res) => {
   }
 });
 
+// ヘルプ(内容は管理者画面で編集できる)
+router.get("/b/wkthelp", (req, res) => {
+  res.render("blog/wkthelp", { items: require("../server/store").load().help });
+});
+
 // 汎用的なブログページのレンダリング
 router.get("/b/:id", (req, res) => {
   res.render(`blog/${req.params.id}`);

@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="ja" class="dark">
 <head>
-<script src="https://accaii.com/wktplus/analyze.js" async="async"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>ログイン</title>
   <script src="/js/tailwindcss.js"></script>
+  <link rel="stylesheet" href="/css/emoji-keypad.css">
   <script>
     tailwind.config = {
       darkMode: 'class'
@@ -20,18 +20,17 @@
       from { opacity: 0; }
       to { opacity: 1; }
     }
+    .animate-fadeIn { animation: fadeIn 0.5s ease-in; }
   </style>
 </head>
 <body class="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 min-h-screen">
-<noscript><img src="https://accaii.com/wktplus/analyze" style="width:1px;height:1px;" /></noscript>
   <div class="grid grid-cols-1 md:grid-cols-2 min-h-screen">
     <div class="hidden md:flex flex-col justify-center items-center bg-gradient-to-br from-blue-100 to-blue-300 dark:from-gray-800 dark:to-gray-700 p-10">
       <h2 class="text-2xl font-bold mb-4">お知らせ</h2>
       <ul class="text-sm space-y-2 text-left">
-        <li>・定期メンテナンスは毎週火曜0:00〜4:00に行われます。</li>
-        <li>・パスワード共有は厳禁です。</li>
-        <li>・不正アクセスが検出された場合、記録されます。</li>
-        <li>・ログインすることで、アクセス解析等のための<br>Cookie使用に同意したものとみなされます。</li>
+        <% (notice || []).forEach(function (line) { %>
+        <li>・<%= line %></li>
+        <% }); %>
      </ul>
     </div>
     <div class="flex flex-col justify-center p-8 max-w-lg w-full mx-auto animate-fadeIn">
@@ -39,143 +38,171 @@
         <div class="flex items-center space-x-3 mb-6">
           <h1 class="text-xl font-semibold tracking-wide" id="titleText">Proxy Server Internet</h1>
         </div>
-        <form id="loginForm" class="space-y-5">
-          <div>
-            <label for="password" class="block text-sm font-medium mb-1" id="labelText">認証コード</label>
-            <input
-              type="password"
-              id="password"
-              placeholder="ここに入力..."
-              class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            class="w-full bg-blue-600 text-white py-2 rounded-md font-semibold hover:bg-blue-700 transition"
-            id="submitButton"
-          >
-              サインイン
-          </button>
-        </form>
+
+        <p class="text-sm font-medium mb-3" id="labelText">絵文字コードを入力</p>
+        <div id="slots" class="emo-slots" aria-live="polite"></div>
+        <div id="keypad" class="emo-pad"></div>
+        <div class="emo-actions">
+          <button type="button" id="delBtn" class="emo-action border border-gray-300 dark:border-gray-600">⌫ 一文字消す</button>
+          <button type="button" id="clearBtn" class="emo-action border border-gray-300 dark:border-gray-600">すべて消す</button>
+        </div>
+
+        <button type="button" id="submitButton" disabled
+          class="w-full mt-6 bg-blue-600 text-white py-2 rounded-md font-semibold hover:bg-blue-700 transition disabled:opacity-40 disabled:cursor-not-allowed">
+          サインイン
+        </button>
+
         <div class="mt-4 text-center">
-          <button onclick="guestLogin()" class="text-blue-500 text-sm underline">ゲストとしてログイン</button>
+          <button type="button" id="guestBtn" class="text-blue-500 text-sm underline">ゲストとしてログイン</button>
         </div>
         <div id="loadingSpinner" class="hidden mt-4 flex justify-center">
           <div class="w-6 h-6 border-4 border-blue-300 border-t-blue-600 rounded-full animate-spin"></div>
         </div>
-        <p id="errorMsg" class="text-red-600 text-sm mt-4 hidden">コードが違います。再確認してください。</p>
+        <p id="errorMsg" class="text-red-600 text-sm mt-4 hidden"></p>
         <div id="touchIdFake" class="hidden mt-6 text-center text-sm text-gray-500">
           <p>システム確認中...</p>
           <p>アカウントを確認しています...</p>
         </div>
         <p class="text-xs text-gray-400 mt-8 text-center">© 2025 waitkame</p>
         <div class="mt-4 text-center">
-          <button onclick="switchLang()" class="text-blue-500 text-xs underline">English</button>
+          <button type="button" id="langBtn" class="text-blue-500 text-xs underline">English</button>
         </div>
       </div>
     </div>
   </div>
+  <script src="/js/emoji-keypad.js"></script>
   <script>
-    // ログイン済みの印(cookie)を作る。他のサイトのiframeに埋め込まれても保持されるように、HTTPSでは SameSite=None; Secure を付ける。
-    // Partitioned 版も併せて作る (ブラウザが第三者cookieを制限していても、埋め込み内で保存されやすい)
-    function setLoginCookie() {
-      const base = "loginok=ok; path=/; max-age=31536000";
-      if (location.protocol !== "https:") { document.cookie = base; return; }
-      document.cookie = base + "; SameSite=None; Secure";
-      document.cookie = base + "; SameSite=None; Secure; Partitioned";
-    }
-
-    const correctPassword = "wakame";
+    const EMOJI_POOL = <%- JSON.stringify(emojiPool) %>;
+    const CODE_MIN = <%- codeMin %>;
+    const CODE_MAX = <%- codeMax %>;
 
     const lang = {
       ja: {
         title: "Proxy Server Internet",
-        label: "認証コード",
+        label: "絵文字コードを入力",
         button: "サインイン",
-        error: "コードが違います。再確認してください。"
+        guest: "ゲストとしてログイン",
+        del: "⌫ 一文字消す",
+        clear: "すべて消す",
+        invalid: "コードが違います。キーの並びは毎回変わります。再確認してください。",
+        limited: "試行回数が多すぎます。しばらく待ってから再度お試しください。",
+        network: "通信に失敗しました。時間をおいて再度お試しください。",
+        steps: ["訪問者IDを確認中...", "ネットワーク環境をスキャン中...", "一時セッションを生成中...", "セキュリティポリシーに同意を確認..."],
+        processing: "ログイン処理中..."
       },
       en: {
         title: "Proxy Server Internet",
-        label: "Access Code",
+        label: "Enter your emoji code",
         button: "Sign In",
-        error: "Invalid code. Please try again."
+        guest: "Continue as guest",
+        del: "⌫ Delete",
+        clear: "Clear all",
+        invalid: "Invalid code. The keys are shuffled every time, please try again.",
+        limited: "Too many attempts. Please wait and try again later.",
+        network: "Connection failed. Please try again later.",
+        steps: ["Checking visitor ID...", "Scanning network...", "Creating temporary session...", "Confirming policy..."],
+        processing: "Signing in..."
       }
     };
+    let currentLang = "ja";
 
-    let currentLang = 'ja';
+    const spinner = document.getElementById("loadingSpinner");
+    const errorMsg = document.getElementById("errorMsg");
+    const touchId = document.getElementById("touchIdFake");
+    const loginCard = document.getElementById("loginCard");
+    const submitBtn = document.getElementById("submitButton");
 
-    function switchLang() {
-      currentLang = currentLang === 'ja' ? 'en' : 'ja';
-      document.getElementById('titleText').textContent = lang[currentLang].title;
-      document.getElementById('labelText').textContent = lang[currentLang].label;
-      document.getElementById('submitButton').textContent = lang[currentLang].button;
-      document.getElementById('errorMsg').textContent = lang[currentLang].error;
-    }
-
-    document.getElementById("loginForm").addEventListener("submit", function (e) {
-      e.preventDefault();
-      const enteredPassword = document.getElementById("password").value;
-      const spinner = document.getElementById("loadingSpinner");
-      const error = document.getElementById("errorMsg");
-      const touchId = document.getElementById("touchIdFake");
-
-      spinner.classList.remove("hidden");
-      error.classList.add("hidden");
-      touchId.classList.add("hidden");
-
-      setTimeout(() => {
-        if (enteredPassword === correctPassword) {
-          touchId.classList.remove("hidden");
-          spinner.classList.add("hidden");
-          setTimeout(() => {
-            setLoginCookie();
-            document.getElementById("loginCard").classList.add("opacity-0");
-            setTimeout(() => {
-              window.location.href = "/wkt";
-            }, 500);
-          }, 1500);
-        } else {
-          spinner.classList.add("hidden");
-          error.classList.remove("hidden");
-        }
-      }, 1200);
+    const pad = EmojiKeypad({
+      pool: EMOJI_POOL,
+      max: CODE_MAX,
+      slotsEl: document.getElementById("slots"),
+      keypadEl: document.getElementById("keypad"),
+      deleteBtn: document.getElementById("delBtn"),
+      clearBtn: document.getElementById("clearBtn"),
+      onChange: function (values) {
+        submitBtn.disabled = values.length < CODE_MIN;
+      }
     });
 
-    function guestLogin() {
-      const steps = [
-        "訪問者IDを確認中...",
-        "ネットワーク環境をスキャン中...",
-        "一時セッションを生成中...",
-        "セキュリティポリシーに同意を確認..."
-      ];
-      let i = 0;
-      const error = document.getElementById("errorMsg");
-      error.classList.add("hidden");
-      const spinner = document.getElementById("loadingSpinner");
-      const touchId = document.getElementById("touchIdFake");
-      const loginCard = document.getElementById("loginCard");
+    function showError(text) {
+      errorMsg.textContent = text;
+      errorMsg.classList.remove("hidden");
+    }
 
+    function goHome() {
+      loginCard.classList.add("opacity-0");
+      setTimeout(function () { window.location.href = "/wkt"; }, 500);
+    }
+
+    submitBtn.addEventListener("click", async function () {
+      const code = pad.value();
+      if (Array.from(code).length < CODE_MIN) return;
+      errorMsg.classList.add("hidden");
+      touchId.classList.add("hidden");
+      spinner.classList.remove("hidden");
+      submitBtn.disabled = true;
+      try {
+        const res = await fetch("/login/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: code }),
+        });
+        spinner.classList.add("hidden");
+        if (res.ok) {
+          touchId.classList.remove("hidden");
+          setTimeout(goHome, 1500);
+          return;
+        }
+        if (res.status === 429) showError(lang[currentLang].limited);
+        else if (res.status === 401) showError(lang[currentLang].invalid);
+        else showError(lang[currentLang].network);
+        pad.reshuffle();
+      } catch (e) {
+        spinner.classList.add("hidden");
+        showError(lang[currentLang].network);
+        pad.reshuffle();
+      }
+      submitBtn.disabled = pad.length() < CODE_MIN;
+    });
+
+    document.getElementById("guestBtn").addEventListener("click", async function () {
+      errorMsg.classList.add("hidden");
       spinner.classList.remove("hidden");
       touchId.classList.remove("hidden");
-
+      const steps = lang[currentLang].steps;
+      let i = 0;
       function nextStep() {
         if (i < steps.length) {
-          touchId.innerHTML = `<p>${steps[i]}</p>`;
+          touchId.innerHTML = "<p>" + steps[i] + "</p>";
           i++;
           setTimeout(nextStep, 1000);
         } else {
-          touchId.innerHTML = "<p>ログイン処理中...</p>";
-          setTimeout(() => {
-            setLoginCookie();
-            loginCard.classList.add("opacity-0");
-            setTimeout(() => {
-              window.location.href = "/wkt";
-            }, 500);
-          }, 1000);
+          touchId.innerHTML = "<p>" + lang[currentLang].processing + "</p>";
+          fetch("/login/api/guest", { method: "POST" })
+            .then(function (res) {
+              if (!res.ok) throw new Error("guest failed");
+              setTimeout(goHome, 1000);
+            })
+            .catch(function () {
+              spinner.classList.add("hidden");
+              touchId.classList.add("hidden");
+              showError(lang[currentLang].network);
+            });
         }
       }
       nextStep();
-    }
+    });
+
+    document.getElementById("langBtn").addEventListener("click", function () {
+      currentLang = currentLang === "ja" ? "en" : "ja";
+      const t = lang[currentLang];
+      document.getElementById("titleText").textContent = t.title;
+      document.getElementById("labelText").textContent = t.label;
+      submitBtn.textContent = t.button;
+      document.getElementById("guestBtn").textContent = t.guest;
+      document.getElementById("delBtn").textContent = t.del;
+      document.getElementById("clearBtn").textContent = t.clear;
+    });
   </script>
 </body>
 </html>
