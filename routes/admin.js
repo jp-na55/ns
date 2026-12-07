@@ -15,6 +15,7 @@ const HELP_BODY_MAX = 50000;
 const LINK_MAX = 100;
 const LINK_TITLE_MAX = 40;
 const LINK_URL_MAX = 2000;
+const REASON_MAX = 40;
 
 // 保存に失敗したら 500 を返す
 function trySave(res) {
@@ -43,18 +44,23 @@ router.get("/", (req, res) => {
     });
 });
 
+// 画面に必要なデータをまとめて返す
 router.get("/api/state", (req, res) => {
     const s = store.load();
+    const bannedIps = new Set(s.bans.map((b) => b.ip));
+    const visitors = Object.values(s.visitors)
+        .map((v) => ({
+            ip: v.ip,
+            name: v.name || "",
+            firstSeen: v.firstSeen,
+            lastSeen: v.lastSeen,
+            count: v.count,
+            hiddenLinks: v.hiddenLinks || [],
+            banned: bannedIps.has(v.ip),
+        }))
+        .sort((a, b) => b.lastSeen - a.lastSeen);
     res.json({
-        users: s.users.map((u) => ({
-            id: u.id,
-            name: u.name,
-            role: u.role,
-            createdAt: u.createdAt,
-            banned: !!u.banned,
-            hiddenLinks: u.hiddenLinks || [],
-            lastIp: u.lastIp || "",
-        })),
+        users: visitors, // 画面では「アクセスしたIP」の一覧として使う
         links: s.links,
         bans: s.bans,
         notice: s.notice,
@@ -63,89 +69,27 @@ router.get("/api/state", (req, res) => {
     });
 });
 
-// ユーザー作成 (名前 + 数字コード)
-router.post("/api/users", (req, res) => {
+// ----- IPに名前を付ける -----
+router.put("/api/visitors/:ip/name", (req, res) => {
     const s = store.load();
+    const v = s.visitors[auth.normIp(req.params.ip)];
+    if (!v) return res.status(404).json({ error: "見つかりません" });
     const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
-    if (!name || Array.from(name).length > NAME_MAX) {
-        return res.status(400).json({ error: `名前は1〜${NAME_MAX}文字で入力してください` });
-    }
-    const code = auth.parseCode(req.body.code);
-    if (!code) {
-        return res.status(400).json({ error: `コードは数字を${auth.CODE_MIN}桁で入力してください` });
-    }
-    if (auth.findUserByCode(code)) {
-        return res.status(409).json({ error: "同じコードのユーザーがすでにいます。別のコードにしてください" });
-    }
-    s.users.push({
-        id: crypto.randomUUID(),
-        name,
-        role: "user",
-        code: auth.hashCode(code),
-        createdAt: Date.now(),
-    });
-    try {
-        store.save();
-    } catch (e) {
-        return res.status(500).json({ error: "保存に失敗しました" });
-    }
-    res.status(201).json({ ok: true });
+    if (Array.from(name).length > NAME_MAX) return res.status(400).json({ error: `名前は${NAME_MAX}文字までです` });
+    v.name = name;
+    if (!trySave(res)) return;
+    res.json({ ok: true });
 });
 
-// ユーザー削除 (管理者アカウントは消せない)
-router.delete("/api/users/:id", (req, res) => {
+// ----- IPごとのリンク表示 (hidden = 見せないリンクのID一覧) -----
+router.put("/api/visitors/:ip/hidden-links", (req, res) => {
     const s = store.load();
-    const idx = s.users.findIndex((u) => u.id === req.params.id);
-    if (idx < 0) return res.status(404).json({ error: "見つかりません" });
-    if (s.users[idx].role === "admin") return res.status(400).json({ error: "管理者は削除できません" });
-    s.users.splice(idx, 1);
-    auth.revokeUser(req.params.id);
-    try {
-        store.save();
-    } catch (e) {
-        return res.status(500).json({ error: "保存に失敗しました" });
-    }
-    res.json({ ok: true });
-});
-
-// ログイン画面のお知らせ (1行1項目)
-router.put("/api/notice", (req, res) => {
-    const lines = req.body.lines;
-    if (!Array.isArray(lines)) return res.status(400).json({ error: "形式が正しくありません" });
-    const clean = lines.map((l) => (typeof l === "string" ? l.trim() : "")).filter(Boolean);
-    if (clean.length > NOTICE_LINES_MAX) return res.status(400).json({ error: `お知らせは${NOTICE_LINES_MAX}行までです` });
-    if (clean.some((l) => Array.from(l).length > NOTICE_LINE_MAX)) {
-        return res.status(400).json({ error: `1行は${NOTICE_LINE_MAX}文字までです` });
-    }
-    store.load().notice = clean;
-    try {
-        store.save();
-    } catch (e) {
-        return res.status(500).json({ error: "保存に失敗しました" });
-    }
-    res.json({ ok: true });
-});
-
-// ヘルプ (項目ごとに 見出し + 本文(HTML可))
-router.put("/api/help", (req, res) => {
-    const items = req.body.items;
-    if (!Array.isArray(items)) return res.status(400).json({ error: "形式が正しくありません" });
-    if (items.length > HELP_ITEMS_MAX) return res.status(400).json({ error: `項目は${HELP_ITEMS_MAX}個までです` });
-    const clean = [];
-    for (const it of items) {
-        const title = it && typeof it.title === "string" ? it.title.trim() : "";
-        const body = it && typeof it.body === "string" ? it.body : "";
-        if (!title) return res.status(400).json({ error: "見出しが空の項目があります" });
-        if (Array.from(title).length > HELP_TITLE_MAX) return res.status(400).json({ error: `見出しは${HELP_TITLE_MAX}文字までです` });
-        if (body.length > HELP_BODY_MAX) return res.status(400).json({ error: "本文が長すぎます" });
-        clean.push({ title, body });
-    }
-    store.load().help = clean;
-    try {
-        store.save();
-    } catch (e) {
-        return res.status(500).json({ error: "保存に失敗しました" });
-    }
+    const v = s.visitors[auth.normIp(req.params.ip)];
+    if (!v) return res.status(404).json({ error: "見つかりません" });
+    if (!Array.isArray(req.body.hidden)) return res.status(400).json({ error: "形式が正しくありません" });
+    const valid = new Set(s.links.map((l) => l.id));
+    v.hiddenLinks = [...new Set(req.body.hidden.filter((id) => typeof id === "string" && valid.has(id)))];
+    if (!trySave(res)) return;
     res.json({ ok: true });
 });
 
@@ -178,33 +122,9 @@ router.delete("/api/links/:id", (req, res) => {
     const idx = s.links.findIndex((l) => l.id === req.params.id);
     if (idx < 0) return res.status(404).json({ error: "見つかりません" });
     s.links.splice(idx, 1);
-    s.users.forEach((u) => {
-        if (u.hiddenLinks) u.hiddenLinks = u.hiddenLinks.filter((id) => id !== req.params.id);
+    Object.values(s.visitors).forEach((v) => {
+        if (v.hiddenLinks) v.hiddenLinks = v.hiddenLinks.filter((id) => id !== req.params.id);
     });
-    if (!trySave(res)) return;
-    res.json({ ok: true });
-});
-
-// ----- ユーザーごとのリンク表示 (hidden = 見せないリンクのID一覧) -----
-router.put("/api/users/:id/hidden-links", (req, res) => {
-    const s = store.load();
-    const u = s.users.find((x) => x.id === req.params.id && x.role === "user");
-    if (!u) return res.status(404).json({ error: "見つかりません" });
-    if (!Array.isArray(req.body.hidden)) return res.status(400).json({ error: "形式が正しくありません" });
-    const valid = new Set(s.links.map((l) => l.id));
-    u.hiddenLinks = [...new Set(req.body.hidden.filter((id) => typeof id === "string" && valid.has(id)))];
-    if (!trySave(res)) return;
-    res.json({ ok: true });
-});
-
-// ----- ユーザーBAN (ログイン停止・すぐにログアウト) -----
-router.put("/api/users/:id/ban", (req, res) => {
-    const s = store.load();
-    const u = s.users.find((x) => x.id === req.params.id);
-    if (!u) return res.status(404).json({ error: "見つかりません" });
-    if (u.role === "admin") return res.status(400).json({ error: "管理者はBANできません" });
-    u.banned = req.body.banned === true;
-    if (u.banned) auth.revokeUser(u.id);
     if (!trySave(res)) return;
     res.json({ ok: true });
 });
@@ -212,10 +132,10 @@ router.put("/api/users/:id/ban", (req, res) => {
 // ----- IPアドレスBAN -----
 router.post("/api/bans", (req, res) => {
     const s = store.load();
-    const ip = typeof req.body.ip === "string" ? req.body.ip.trim() : "";
+    const ip = auth.normIp(typeof req.body.ip === "string" ? req.body.ip : "");
     if (!net.isIP(ip)) return res.status(400).json({ error: "IPアドレスの形式が正しくありません" });
-    if (ip === req.ip) return res.status(400).json({ error: "自分が今使っているIPはBANできません" });
-    const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 40) : "";
+    if (ip === auth.normIp(req.ip)) return res.status(400).json({ error: "自分が今使っているIPはBANできません" });
+    const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, REASON_MAX) : "";
     if (!s.bans.some((b) => b.ip === ip)) s.bans.push({ ip, reason, createdAt: Date.now() });
     if (!trySave(res)) return;
     res.status(201).json({ ok: true });
@@ -223,7 +143,41 @@ router.post("/api/bans", (req, res) => {
 
 router.delete("/api/bans/:ip", (req, res) => {
     const s = store.load();
-    s.bans = s.bans.filter((b) => b.ip !== req.params.ip);
+    const ip = auth.normIp(req.params.ip);
+    s.bans = s.bans.filter((b) => b.ip !== ip);
+    if (!trySave(res)) return;
+    res.json({ ok: true });
+});
+
+// ----- お知らせ (ログイン画面に表示、1行1項目) -----
+router.put("/api/notice", (req, res) => {
+    const lines = req.body.lines;
+    if (!Array.isArray(lines)) return res.status(400).json({ error: "形式が正しくありません" });
+    const clean = lines.map((l) => (typeof l === "string" ? l.trim() : "")).filter(Boolean);
+    if (clean.length > NOTICE_LINES_MAX) return res.status(400).json({ error: `お知らせは${NOTICE_LINES_MAX}行までです` });
+    if (clean.some((l) => Array.from(l).length > NOTICE_LINE_MAX)) {
+        return res.status(400).json({ error: `1行は${NOTICE_LINE_MAX}文字までです` });
+    }
+    store.load().notice = clean;
+    if (!trySave(res)) return;
+    res.json({ ok: true });
+});
+
+// ----- ヘルプ (項目ごとに 見出し + 本文(HTML可)) -----
+router.put("/api/help", (req, res) => {
+    const items = req.body.items;
+    if (!Array.isArray(items)) return res.status(400).json({ error: "形式が正しくありません" });
+    if (items.length > HELP_ITEMS_MAX) return res.status(400).json({ error: `項目は${HELP_ITEMS_MAX}個までです` });
+    const clean = [];
+    for (const it of items) {
+        const title = it && typeof it.title === "string" ? it.title.trim() : "";
+        const body = it && typeof it.body === "string" ? it.body : "";
+        if (!title) return res.status(400).json({ error: "見出しが空の項目があります" });
+        if (Array.from(title).length > HELP_TITLE_MAX) return res.status(400).json({ error: `見出しは${HELP_TITLE_MAX}文字までです` });
+        if (body.length > HELP_BODY_MAX) return res.status(400).json({ error: "本文が長すぎます" });
+        clean.push({ title, body });
+    }
+    store.load().help = clean;
     if (!trySave(res)) return;
     res.json({ ok: true });
 });

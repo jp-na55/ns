@@ -40,8 +40,39 @@ function checkCode(code, rec) {
     return h.length === expected.length && crypto.timingSafeEqual(h, expected);
 }
 
+// 管理者のコードだけでログインできる(ユーザーのログインは廃止)
 function findUserByCode(code) {
-    return store.load().users.find((u) => checkCode(code, u.code)) || null;
+    return store.load().users.find((u) => u.role === "admin" && checkCode(code, u.code)) || null;
+}
+
+// IPの表記をそろえる(::ffff:1.2.3.4 は 1.2.3.4 と同じ扱い、英字は小文字)
+function normIp(ip) {
+    if (typeof ip !== "string") return "";
+    return ip.trim().replace(/^::ffff:/i, "").toLowerCase();
+}
+
+// 訪問IPの記録。同じIPは1件にまとめ、90日を過ぎたものは消す
+const VISITOR_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+const VISITOR_SAVE_INTERVAL_MS = 30 * 1000;
+let lastVisitorSave = 0;
+function recordVisit(rawIp) {
+    const ip = normIp(rawIp);
+    if (!ip) return;
+    const s = store.load();
+    const now = Date.now();
+    const v = s.visitors[ip] || { ip, name: "", firstSeen: now, lastSeen: now, count: 0, hiddenLinks: [] };
+    v.lastSeen = now;
+    v.count += 1;
+    s.visitors[ip] = v;
+    if (now - lastVisitorSave > VISITOR_SAVE_INTERVAL_MS) {
+        for (const k of Object.keys(s.visitors)) {
+            if (now - s.visitors[k].lastSeen > VISITOR_KEEP_MS) delete s.visitors[k];
+        }
+        try {
+            store.save();
+            lastVisitorSave = now;
+        } catch (e) {}
+    }
 }
 
 // 起動時の準備: 管理者アカウントが無ければ作る。
@@ -53,6 +84,7 @@ function init() {
     const env = envRaw ? parseCode(envRaw) : null;
     if (envRaw && !env) console.error("ADMIN_PASSCODE は数字5桁で指定してください(無視します)");
 
+    s.users = s.users.filter((u) => u.role === "admin"); // ユーザーログインは廃止: 旧ユーザーを削除
     let admin = s.users.find((u) => u.role === "admin");
     if (!admin) {
         const code = env || generateCode();
@@ -98,8 +130,9 @@ function getSession(token) {
 
 // IPアドレスがBANされているか
 function isIpBanned(ip) {
-    if (!ip) return false;
-    return store.load().bans.some((b) => b.ip === ip);
+    const x = normIp(ip);
+    if (!x) return false;
+    return store.load().bans.some((b) => b.ip === x);
 }
 
 function revokeToken(token) {
@@ -184,6 +217,8 @@ function verifyLinkTicket(token) {
 module.exports = {
     verifyLinkTicket,
     isIpBanned,
+    normIp,
+    recordVisit,
     EMOJI_POOL,
     CODE_MIN,
     CODE_MAX,

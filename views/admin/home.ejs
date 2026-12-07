@@ -39,7 +39,7 @@
 
   <main class="max-w-4xl mx-auto p-4">
     <nav class="flex gap-2 border-b border-gray-700 mb-6">
-      <button class="tab-btn active" data-tab="users">ユーザー</button>
+      <button class="tab-btn active" data-tab="users">IP</button>
       <button class="tab-btn" data-tab="links">リンク</button>
       <button class="tab-btn" data-tab="bans">BAN</button>
       <button class="tab-btn" data-tab="notice">ログイン画面のお知らせ</button>
@@ -49,24 +49,8 @@
     <!-- ユーザー -->
     <section id="tab-users" class="space-y-6">
       <div class="panel">
-        <h2 class="text-lg font-semibold mb-3">ユーザーを作成</h2>
-        <label class="block text-sm text-gray-300 mb-1" for="newName">名前(表示用・20文字まで)</label>
-        <input id="newName" class="input mb-4" maxlength="40" placeholder="例: たろう">
-        <p class="text-sm text-gray-300 mb-2">ログインに使う5桁の数字コードを、キーパッドで入力</p>
-        <div id="newSlots" class="emo-slots"></div>
-        <div id="newKeypad" class="emo-pad"></div>
-        <div class="emo-actions">
-          <button type="button" id="newDel" class="btn btn-ghost text-sm">⌫ 一文字消す</button>
-          <button type="button" id="newClear" class="btn btn-ghost text-sm">すべて消す</button>
-        </div>
-        <div class="mt-4 text-right">
-          <button id="createBtn" class="btn btn-primary">作成する</button>
-        </div>
-        <p id="createMsg" class="msg"></p>
-      </div>
-
-      <div class="panel">
-        <h2 class="text-lg font-semibold mb-3">ユーザー一覧</h2>
+        <h2 class="text-lg font-semibold mb-1">アクセスしたIP</h2>
+        <p class="text-sm text-gray-400 mb-3">ホームを開いたIPが自動で記録されます。同じIPは1件にまとめ、90日を過ぎたものは自動で消えます。名前を付けると、そのIPごとにリンクの表示・非表示やBANを決められます。名前のないIPには、全リンクが表示されます。</p>
         <ul id="userList" class="divide-y divide-gray-700"></ul>
       </div>
     </section>
@@ -184,17 +168,7 @@
       });
     });
 
-    // ---------- ユーザー ----------
-    const newPad = EmojiKeypad({
-      pool: EMOJI_POOL,
-      max: CODE_MAX,
-      slotsEl: document.getElementById("newSlots"),
-      keypadEl: document.getElementById("newKeypad"),
-      deleteBtn: document.getElementById("newDel"),
-      clearBtn: document.getElementById("newClear"),
-    });
-
-    // 小さなボタンを作る
+    // ---------- IP ----------
     function actBtn(label, cls, onClick) {
       const b = document.createElement("button");
       b.type = "button";
@@ -211,10 +185,18 @@
       ul.appendChild(li);
     }
 
+    function fmtDateTime(ts) {
+      if (!ts) return "";
+      const d = new Date(ts);
+      return d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate() + " " +
+        String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    }
+
+    // state.users = IPの一覧(画面では「アクセスしたIP」)
     function renderUsers() {
       const ul = document.getElementById("userList");
       ul.innerHTML = "";
-      state.users.forEach(function (u) {
+      state.users.forEach(function (v) {
         const li = document.createElement("li");
         li.className = "py-3";
 
@@ -223,84 +205,89 @@
         const info = document.createElement("div");
         const name = document.createElement("div");
         name.className = "font-semibold";
-        name.textContent = u.name + (u.role === "admin" ? "（管理者）" : "") + (u.banned ? "【BAN中】" : "");
+        name.textContent = (v.name || "（名前なし）") + (v.banned ? "【BAN中】" : "");
         const meta = document.createElement("div");
-        meta.className = "text-xs text-gray-400";
-        meta.textContent = "作成日: " + fmtDate(u.createdAt) + (u.lastIp ? "　最終ログインIP: " + u.lastIp : "");
+        meta.className = "text-xs text-gray-400 break-all";
+        meta.textContent = v.ip + "　初回: " + fmtDateTime(v.firstSeen) + "　最終: " + fmtDateTime(v.lastSeen) + "　回数: " + v.count;
         info.appendChild(name);
         info.appendChild(meta);
         row.appendChild(info);
+
+        const btns = document.createElement("div");
+        btns.className = "flex flex-wrap gap-2";
+        btns.appendChild(actBtn("名前・リンク", "btn-ghost", function () { panel.classList.toggle("hidden"); }));
+        btns.appendChild(actBtn(v.banned ? "BAN解除" : "BAN", v.banned ? "btn-ghost" : "btn-danger", async function () {
+          if (v.banned) {
+            if (!confirm(v.ip + " のBANを解除します。よろしいですか？")) return;
+            const r = await api("DELETE", "/admin/api/bans/" + encodeURIComponent(v.ip));
+            if (r.ok) await loadAll(); else alert(r.data.error || "失敗しました");
+          } else {
+            if (!confirm(v.ip + " をBANします。このIPからは全ての画面が使えなくなります。よろしいですか？")) return;
+            const r = await api("POST", "/admin/api/bans", { ip: v.ip, reason: v.name || "" });
+            if (r.ok) await loadAll(); else alert(r.data.error || "失敗しました");
+          }
+        }));
+        row.appendChild(btns);
         li.appendChild(row);
 
-        if (u.role !== "admin") {
-          // リンク表示の設定パネル(チェックを外すと、このユーザーのホームには出ない)
-          const panel = document.createElement("div");
-          panel.className = "hidden mt-3 pl-3 space-y-2 border-l border-gray-700";
-          const hint = document.createElement("p");
-          hint.className = "text-xs text-gray-400";
-          hint.textContent = "ホームに表示するリンク(チェックを外すと、このユーザーには表示されません)";
-          panel.appendChild(hint);
-          if (!state.links.length) {
-            const none = document.createElement("p");
-            none.className = "text-sm text-gray-400";
-            none.textContent = "リンクはまだありません(「リンク」タブで追加)";
-            panel.appendChild(none);
-          }
-          state.links.forEach(function (l) {
-            const label = document.createElement("label");
-            label.className = "flex items-center gap-2 text-sm";
-            const cb = document.createElement("input");
-            cb.type = "checkbox";
-            cb.checked = !(u.hiddenLinks || []).includes(l.id);
-            cb.dataset.lid = l.id;
-            cb.addEventListener("change", async function () {
-              const hidden = Array.from(panel.querySelectorAll("input[type=checkbox]"))
-                .filter(function (c) { return !c.checked; })
-                .map(function (c) { return c.dataset.lid; });
-              const r = await api("PUT", "/admin/api/users/" + encodeURIComponent(u.id) + "/hidden-links", { hidden });
-              if (r.ok) {
-                u.hiddenLinks = hidden;
-              } else {
-                cb.checked = !cb.checked;
-                alert(r.data.error || "保存に失敗しました");
-              }
-            });
-            label.appendChild(cb);
-            label.appendChild(document.createTextNode(" " + l.title));
-            panel.appendChild(label);
-          });
+        // 名前とリンク表示の設定
+        const panel = document.createElement("div");
+        panel.className = "hidden mt-3 pl-3 space-y-3 border-l border-gray-700";
 
-          const btns = document.createElement("div");
-          btns.className = "flex flex-wrap gap-2";
-          btns.appendChild(actBtn("リンク表示", "btn-ghost", function () { panel.classList.toggle("hidden"); }));
-          btns.appendChild(actBtn(u.banned ? "BAN解除" : "BAN", u.banned ? "btn-ghost" : "btn-danger", async function () {
-            const next = !u.banned;
-            const q = next ? "「" + u.name + "」をBANします。すぐにログアウトされます。よろしいですか？" : "「" + u.name + "」のBANを解除します。よろしいですか？";
-            if (!confirm(q)) return;
-            const r = await api("PUT", "/admin/api/users/" + encodeURIComponent(u.id) + "/ban", { banned: next });
-            if (r.ok) await loadAll();
-            else alert(r.data.error || "失敗しました");
-          }));
-          if (u.lastIp) {
-            btns.appendChild(actBtn("このIPをBAN", "btn-danger", async function () {
-              if (!confirm("IP " + u.lastIp + " をBANします。このIPからは全ての画面が使えなくなります。よろしいですか？")) return;
-              const r = await api("POST", "/admin/api/bans", { ip: u.lastIp, reason: u.name });
-              if (r.ok) await loadAll();
-              else alert(r.data.error || "失敗しました");
-            }));
-          }
-          btns.appendChild(actBtn("削除", "btn-danger", async function () {
-            if (!confirm("「" + u.name + "」を削除します。よろしいですか？")) return;
-            const r = await api("DELETE", "/admin/api/users/" + encodeURIComponent(u.id));
-            if (r.ok) await loadAll();
-            else alert(r.data.error || "削除に失敗しました");
-          }));
-          row.appendChild(btns);
-          li.appendChild(panel);
+        const nameRow = document.createElement("div");
+        nameRow.className = "flex flex-wrap items-center gap-2";
+        const nameInput = document.createElement("input");
+        nameInput.className = "input";
+        nameInput.style.maxWidth = "260px";
+        nameInput.maxLength = 20;
+        nameInput.placeholder = "名前（20文字まで）";
+        nameInput.value = v.name || "";
+        const nameSave = actBtn("名前を保存", "btn-primary", async function () {
+          const r = await api("PUT", "/admin/api/visitors/" + encodeURIComponent(v.ip) + "/name", { name: nameInput.value.trim() });
+          if (r.ok) await loadAll(); else alert(r.data.error || "保存に失敗しました");
+        });
+        nameRow.appendChild(nameInput);
+        nameRow.appendChild(nameSave);
+        panel.appendChild(nameRow);
+
+        const hint = document.createElement("p");
+        hint.className = "text-xs text-gray-400";
+        hint.textContent = "このIPのホームに表示するリンク(チェックを外すと表示されません)";
+        panel.appendChild(hint);
+        if (!state.links.length) {
+          const none = document.createElement("p");
+          none.className = "text-sm text-gray-400";
+          none.textContent = "リンクはまだありません(「リンク」タブで追加)";
+          panel.appendChild(none);
         }
+        state.links.forEach(function (l) {
+          const label = document.createElement("label");
+          label.className = "flex items-center gap-2 text-sm";
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = !(v.hiddenLinks || []).includes(l.id);
+          cb.dataset.lid = l.id;
+          cb.addEventListener("change", async function () {
+            const hidden = Array.from(panel.querySelectorAll("input[type=checkbox]"))
+              .filter(function (c) { return !c.checked; })
+              .map(function (c) { return c.dataset.lid; });
+            const r = await api("PUT", "/admin/api/visitors/" + encodeURIComponent(v.ip) + "/hidden-links", { hidden });
+            if (r.ok) {
+              v.hiddenLinks = hidden;
+            } else {
+              cb.checked = !cb.checked;
+              alert(r.data.error || "保存に失敗しました");
+            }
+          });
+          label.appendChild(cb);
+          label.appendChild(document.createTextNode(" " + l.title));
+          panel.appendChild(label);
+        });
+
+        li.appendChild(panel);
         ul.appendChild(li);
       });
-      if (!state.users.length) emptyItem(ul, "ユーザーはまだいません。");
+      if (!state.users.length) emptyItem(ul, "まだアクセス記録はありません。");
     }
 
     function renderLinks() {
@@ -323,8 +310,7 @@
         li.appendChild(actBtn("削除", "btn-danger", async function () {
           if (!confirm("「" + l.title + "」を削除します。よろしいですか？")) return;
           const r = await api("DELETE", "/admin/api/links/" + encodeURIComponent(l.id));
-          if (r.ok) await loadAll();
-          else alert(r.data.error || "削除に失敗しました");
+          if (r.ok) await loadAll(); else alert(r.data.error || "削除に失敗しました");
         }));
         ul.appendChild(li);
       });
@@ -350,15 +336,14 @@
         li.appendChild(actBtn("解除", "btn-ghost", async function () {
           if (!confirm(b.ip + " のBANを解除します。よろしいですか？")) return;
           const r = await api("DELETE", "/admin/api/bans/" + encodeURIComponent(b.ip));
-          if (r.ok) await loadAll();
-          else alert(r.data.error || "解除に失敗しました");
+          if (r.ok) await loadAll(); else alert(r.data.error || "解除に失敗しました");
         }));
         ul.appendChild(li);
       });
       if (!state.bans.length) emptyItem(ul, "BAN中のIPアドレスはありません。");
     }
 
-    // ユーザー・リンク・BANをまとめて読み直す(お知らせ・ヘルプの編集中の内容は消さない)
+    // IP・リンク・BANをまとめて読み直す(お知らせ・ヘルプの編集中の内容は消さない)
     async function loadAll() {
       const r = await api("GET", "/admin/api/state");
       if (!r.ok) return alert("読み込みに失敗しました。ログインし直してください。");
@@ -397,23 +382,6 @@
         await loadAll();
       } else {
         setMsg(msg, r.data.error || "BANに失敗しました", false);
-      }
-    });
-
-    document.getElementById("createBtn").addEventListener("click", async function () {
-      const msg = document.getElementById("createMsg");
-      const name = document.getElementById("newName").value.trim();
-      const code = newPad.value();
-      if (!name) return setMsg(msg, "名前を入力してください", false);
-      if (Array.from(code).length < CODE_MIN) return setMsg(msg, "数字コードを" + CODE_MIN + "桁入力してください", false);
-      const r = await api("POST", "/admin/api/users", { name, code });
-      if (r.ok) {
-        setMsg(msg, "「" + name + "」を作成しました", true);
-        document.getElementById("newName").value = "";
-        newPad.reshuffle();
-        await loadUsers();
-      } else {
-        setMsg(msg, r.data.error || "作成に失敗しました", false);
       }
     });
 

@@ -57,7 +57,12 @@ app.use((req, res, next) => {
 });
 app.set("trust proxy", 1);
 app.use(cookieParser());
-app.use(auth.sessionMiddleware); // req.session(ログイン中のユーザー) を用意する
+app.use(auth.sessionMiddleware); // req.session(ログイン中の管理者) を用意する
+// 開いたIPを記録する(同じIPは1件にまとめる)
+app.use((req, res, next) => {
+    if (req.method === "GET" && isPageNavigation(req)) auth.recordVisit(req.ip);
+    next();
+});
 
 // 「アドレスバーで開いた」「リンクをクリックした」など、画面を表示するためのリクエストかどうか
 function isPageNavigation(req) {
@@ -71,33 +76,17 @@ function isPageNavigation(req) {
     return /\btext\/html\b/i.test(req.get("accept") || "");
 }
 
-// ① ログイン確認: 上の express.static が返す public 配下のファイルと /login だけは、ログインなしで使える。
-//    それ以外はすべてログインが必要で、未ログインなら /login へ飛ばす。
-app.use((req, res, next) => {
-    if (isPublicPath(req.path)) return next();
-    if (req.session) return next();
-
-    // リダイレクトや 401 をブラウザ/CDN にキャッシュさせない
-    res.set("Cache-Control", "no-store");
-
-    // 画面内の通信(fetch・画像・API)には 401 を返す (リダイレクトすると HTML が返って JSON 解析で壊れるため)
-    if (!isPageNavigation(req)) return res.status(401).json({ error: "login required" });
-
-    // ページを見ようとしている場合は /login へ (ログイン画面側は一切変更しない)
-    res.redirect(302, "/login");
-});
-
-// ホームに表示するリンク: 管理者は全部、ユーザーは非表示に指定されたものを除く、ゲストは全部
-function visibleLinksFor(session) {
+// ホームに表示するリンク: そのIPに非表示と指定されたもの以外は全部表示(名前がないIPも全部)
+function visibleLinksFor(ip) {
     const s = store.load();
-    const me = session && session.user ? s.users.find((u) => u.id === session.user.id) : null;
-    const hidden = me && me.role === "user" ? (me.hiddenLinks || []) : [];
+    const v = s.visitors[auth.normIp(ip)];
+    const hidden = v ? (v.hiddenLinks || []) : [];
     return s.links.filter((l) => !hidden.includes(l.id));
 }
 
 app.get('/', (req, res) => {
   if (req.query.r === 'y') {
-    res.render("home/index", { links: visibleLinksFor(req.session) });
+    res.render("home/index", { links: visibleLinksFor(req.ip) });
   } else {
     res.redirect('/wkt');
   }
@@ -132,7 +121,6 @@ app.post('/login/api/login', (req, res) => {
     }
     const code = auth.parseCode(req.body && req.body.code);
     const user = code ? auth.findUserByCode(code) : null;
-    if (user && user.banned) return res.status(403).json({ error: "banned" });
     if (!user) {
         auth.recordFailure(ip);
         return res.status(401).json({ error: "invalid" });
@@ -143,14 +131,6 @@ app.post('/login/api/login', (req, res) => {
     const token = auth.createSession({ id: user.id, name: user.name, role: user.role });
     auth.setSessionCookie(req, res, token);
     res.json({ ok: true, role: user.role });
-});
-
-// ゲストとしてログイン (従来どおりパスワードなし)
-app.post('/login/api/guest', (req, res) => {
-    res.set("Cache-Control", "no-store");
-    const token = auth.createSession({ id: "guest-" + Math.random().toString(36).slice(2), name: "ゲスト", role: "guest" });
-    auth.setSessionCookie(req, res, token);
-    res.json({ ok: true, role: "guest" });
 });
 
 // リンク集から来た人を、チケットでそのままログインさせる

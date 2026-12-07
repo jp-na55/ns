@@ -52,9 +52,6 @@
           サインイン
         </button>
 
-        <div class="mt-4 text-center">
-          <button type="button" id="guestBtn" class="text-blue-500 text-sm underline">ゲストとしてログイン</button>
-        </div>
         <div id="loadingSpinner" class="hidden mt-4 flex justify-center">
           <div class="w-6 h-6 border-4 border-blue-300 border-t-blue-600 rounded-full animate-spin"></div>
         </div>
@@ -81,7 +78,6 @@
         title: "Proxy Server Internet",
         label: "5桁の数字コードを入力",
         button: "サインイン",
-        guest: "ゲストとしてログイン",
         del: "⌫ 一文字消す",
         clear: "すべて消す",
         invalid: "コードが違います。キーの並びは毎回変わります。再確認してください。",
@@ -95,7 +91,6 @@
         title: "Proxy Server Internet",
         label: "Enter your 5-digit code",
         button: "Sign In",
-        guest: "Continue as guest",
         del: "⌫ Delete",
         clear: "Clear all",
         invalid: "Invalid code. Please try again.",
@@ -133,7 +128,7 @@
 
     function goHome() {
       loginCard.classList.add("opacity-0");
-      setTimeout(function () { window.location.href = "/wkt"; }, 500);
+      setTimeout(function () { window.location.href = "/admin"; }, 500);
     }
 
     submitBtn.addEventListener("click", async function () {
@@ -168,41 +163,12 @@
       submitBtn.disabled = pad.length() < CODE_MIN;
     });
 
-    document.getElementById("guestBtn").addEventListener("click", async function () {
-      errorMsg.classList.add("hidden");
-      spinner.classList.remove("hidden");
-      touchId.classList.remove("hidden");
-      const steps = lang[currentLang].steps;
-      let i = 0;
-      function nextStep() {
-        if (i < steps.length) {
-          touchId.innerHTML = "<p>" + steps[i] + "</p>";
-          i++;
-          setTimeout(nextStep, 1000);
-        } else {
-          touchId.innerHTML = "<p>" + lang[currentLang].processing + "</p>";
-          fetch("/login/api/guest", { method: "POST" })
-            .then(function (res) {
-              if (!res.ok) throw new Error("guest failed");
-              setTimeout(goHome, 1000);
-            })
-            .catch(function () {
-              spinner.classList.add("hidden");
-              touchId.classList.add("hidden");
-              showError(lang[currentLang].network);
-            });
-        }
-      }
-      nextStep();
-    });
-
     document.getElementById("langBtn").addEventListener("click", function () {
       currentLang = currentLang === "ja" ? "en" : "ja";
       const t = lang[currentLang];
       document.getElementById("titleText").textContent = t.title;
       document.getElementById("labelText").textContent = t.label;
       submitBtn.textContent = t.button;
-      document.getElementById("guestBtn").textContent = t.guest;
       document.getElementById("delBtn").textContent = t.del;
       document.getElementById("clearBtn").textContent = t.clear;
     });
